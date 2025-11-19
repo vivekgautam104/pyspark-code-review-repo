@@ -22,8 +22,8 @@ job = Job(glueContext)
 
 # Read the source tables and handle timestamp conversion
 # First, read as regular parquet
-clients_df = spark.read.parquet("s3://account-us-east-1-financial-data/clients/")
-positions_df = spark.read.parquet("s3://account-us-east-1-financial-data/positions/")
+clients_df = spark.read.parquet("s3://account-us-east-1-financial-data/clients/").repartition("client_id")
+positions_df = spark.read.parquet("s3://account-us-east-1-financial-data/positions/").repartition("client_id")
 
 # Print schemas to debug
 print("Clients Schema:")
@@ -40,7 +40,7 @@ positions_df = positions_df.withColumn("date",
 
 # Rest of your transformations remain the same
 combined_df = positions_df.join(
-    clients_df,
+    F.broadcast(clients_df),
     on="client_id",
     how="left"
 )
@@ -58,7 +58,7 @@ final_df = combined_df.withColumn(
         Window.partitionBy("client_id", "date")
         .orderBy(F.desc("market_value"))
     )
-)
+).cache()
 
 # Calculate aggregations
 client_summary = final_df.groupBy("client_id", "date").agg(
